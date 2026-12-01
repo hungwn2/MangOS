@@ -44,9 +44,9 @@ Checklist of things I am looking to add:
 * [ ] Add GPIO / I2C / SPI support
 * [ ] Add hardware watchdog
 * [ ] Rust Support?
-* [ ] doubly indirect block pointer inodes (max filesize 1MiB -> 512MiB)
+* [x] doubly indirect block pointer inodes (max filesize 1MiB -> 512MiB)
 * [ ] users, groups, and permissions in filesystem
-* [ ] Shell in serial
+* [x] Shell in serial
 * [ ] Play doom?
 
 
