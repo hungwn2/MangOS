@@ -521,7 +521,7 @@ itrunc(struct inode *ip)
       if (a[i]) {
         bp2 = bread(ip->dev, a[i]);
         a2 = (uint *)bp2->data;
-        for (j = 0; i < NINDIRECT; j++) {
+        for (j = 0; j < NINDIRECT; j++) {
           if (a2[j]) {
             bfree(ip->dev, a2[j]);
           }

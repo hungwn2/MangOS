@@ -346,6 +346,36 @@ truncate1(char *s)
   close(fd3);
 }
 
+void
+truncatebig(char *s)
+{
+  int fd = open("truncbig", O_CREATE | O_RDWR | O_TRUNC);
+  if (fd < 0) {
+    printf("%s: open failed\n", s);
+    exit(1);
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    for (int i = 0; i < NDIRECT + 2 * NINDIRECT + 1; i++) {
+      if (write(fd, buf, BSIZE) != BSIZE) {
+        printf("%s: write failed at block %d\n", s, i);
+        exit(1);
+      }
+    }
+    close(fd);
+    if (pass == 0) {
+      fd = open("truncbig", O_RDWR | O_TRUNC);
+      if (fd < 0 || read(fd, buf, 1) != 0) {
+        printf("%s: truncate failed\n", s);
+        exit(1);
+      }
+    }
+  }
+  if (unlink("truncbig") < 0) {
+    printf("%s: unlink failed\n", s);
+    exit(1);
+  }
+}
+
 // write to an open FD whose file has just been truncated.
 // this causes a write at an offset beyond the end of the file.
 // such writes fail on xv6 (unlike POSIX) but at least
@@ -2945,6 +2975,7 @@ struct test {
   {copyinstr3, "copyinstr3"},
   {rwsbrk, "rwsbrk"},
   {truncate1, "truncate1"},
+  {truncatebig, "truncatebig"},
   {truncate2, "truncate2"},
   {truncate3, "truncate3"},
   {openiputtest, "openiput"},
