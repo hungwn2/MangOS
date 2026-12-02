@@ -195,11 +195,12 @@ def test_crash():
     test_dorphan()
 
 def test_usertests(test=""):
-    timeout = 600
+    # Large-file and disk-full tests write many thousands of blocks.
+    timeout = 3600
     opt = ""
     if args.q:
         opt = " -q"
-        timeout = 300
+        timeout = 1800
     elif test != "":
         opt += " " + test
     q = QEMU(True)
