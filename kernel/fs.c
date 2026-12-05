@@ -468,15 +468,23 @@ bmap(struct inode *ip, uint bn)
     a = (uint *)bp->data;
 
     if ((addr = a[outer]) == 0) {
-      a[outer] = addr = balloc(ip->dev);
-      log_write(bp);
+      addr = balloc(ip->dev);
+      if (addr) {
+        a[outer] = addr;
+        log_write(bp);
+      }
     }
     brelse(bp);
+    if (addr == 0)
+      return 0;
     bp = bread(ip->dev, addr);
     a = (uint *)bp->data;
     if ((addr = a[inner]) == 0) {
-      a[inner] = addr = balloc(ip->dev);
-      log_write(bp);
+      addr = balloc(ip->dev);
+      if (addr) {
+        a[inner] = addr;
+        log_write(bp);
+      }
     }
     brelse(bp);
     return addr;
@@ -521,7 +529,7 @@ itrunc(struct inode *ip)
       if (a[i]) {
         bp2 = bread(ip->dev, a[i]);
         a2 = (uint *)bp2->data;
-        for (j = 0; i < NINDIRECT; j++) {
+        for (j = 0; j < NINDIRECT; j++) {
           if (a2[j]) {
             bfree(ip->dev, a2[j]);
           }
