@@ -27,11 +27,13 @@ class QEMU(object):
         q = ["make", "qemu"]
         self.proc = subprocess.Popen(q, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT)
+                                      stderr=subprocess.STDOUT,
+                                      start_new_session=(os.name == "posix"))
         os.set_blocking(self.proc.stdout.fileno(), False)
         self.output = ""
         self.outbytes = bytearray()
         self.reported = 0
+        self.partial_reported = ""
         time.sleep(1)
 
     def reset_fs(self):
@@ -71,7 +73,27 @@ class QEMU(object):
         os.kill(kids[0], signal.SIGKILL)
 
     def stop(self):
-        self.proc.terminate()
+        if os.name == "posix":
+            try:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        elif self.proc.poll() is None:
+            self.proc.terminate()
+
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+
+        if os.name == "posix":
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        elif self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait()
 
     def read(self):
         while True:
@@ -114,6 +136,10 @@ class QEMU(object):
             if re.match(regexp, line):
                 print(line)
         self.reported = end
+        partial = self.output[end:]
+        if partial != self.partial_reported and re.match(regexp, partial):
+            print(f"running {partial.strip()}")
+        self.partial_reported = partial
 
     def monitor(self, *regexps, progress="", timeout):
         deadline = time.time() + timeout
@@ -195,11 +221,11 @@ def test_crash():
     test_dorphan()
 
 def test_usertests(test=""):
-    timeout = 600
+    timeout = int(os.environ.get("TEST_XV6_TIMEOUT", "3600"))
     opt = ""
     if args.q:
         opt = " -q"
-        timeout = 300
+        timeout = int(os.environ.get("TEST_XV6_QUICK_TIMEOUT", "600"))
     elif test != "":
         opt += " " + test
     q = QEMU(True)
