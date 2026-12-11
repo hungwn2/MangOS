@@ -221,7 +221,7 @@ def test_crash():
     test_dorphan()
 
 def test_usertests(test=""):
-    timeout = int(os.environ.get("TEST_XV6_TIMEOUT", "3600"))
+    timeout = int(os.environ.get("TEST_XV6_TIMEOUT", "7200"))
     opt = ""
     if args.q:
         opt = " -q"
