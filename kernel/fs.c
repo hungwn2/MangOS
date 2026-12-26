@@ -485,22 +485,24 @@ bmap(struct inode *ip, uint bn)
 
     if ((addr = a[outer]) == 0) {
       addr = balloc(ip->dev);
-      if (addr) {
-        a[outer] = addr;
-        log_write(bp);
+      if (addr == 0) {
+        brelse(bp);
+        return 0;
       }
+      a[outer] = addr;
+      log_write(bp);
     }
     brelse(bp);
-    if (addr == 0)
-      return 0;
     bp = bread(ip->dev, addr);
     a = (uint *)bp->data;
     if ((addr = a[inner]) == 0) {
       addr = balloc(ip->dev);
-      if (addr) {
-        a[inner] = addr;
-        log_write(bp);
+      if (addr == 0) {
+        brelse(bp);
+        return 0;
       }
+      a[inner] = addr;
+      log_write(bp);
     }
     brelse(bp);
     return addr;
