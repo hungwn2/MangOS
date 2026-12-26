@@ -48,3 +48,4 @@ entry("sem_wait");
 entry("sem_post");
 entry("mmcread");
 entry("mmcwrite");
+entry("lseek");

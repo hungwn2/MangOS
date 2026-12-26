@@ -2,6 +2,9 @@
 #include "kernel/spinlock.h"
 
 struct stat;
+#define SEEK_SET 0
+#define SEEK_CUR 1
+#define SEEK_END 2
 
 // system calls
 int fork(void);
@@ -26,6 +29,7 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+int lseek(int, int, int);
 
 // ulib.c
 int stat(const char *, struct stat *);

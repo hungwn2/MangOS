@@ -171,6 +171,7 @@ UPROGS=\
 	$U/_semtest\
 	$U/_cowtest\
 	$U/_bigfile\
+	$U/_lseek_test\
 
 
 fs.img: mkfs/mkfs README $(UPROGS)
