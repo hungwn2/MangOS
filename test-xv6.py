@@ -111,6 +111,10 @@ class QEMU(object):
 
     def error(self, *regexps):
         print("FAIL: match failed", regexps)
+
+        print("\n--- Last 100 lines of QEMU output ---")
+        print("\n".join(self.lines()[-100:]))
+
         self.save_output()
         self.stop()
         sys.exit(1)
@@ -142,17 +146,30 @@ class QEMU(object):
         self.partial_reported = partial
 
     def monitor(self, *regexps, progress="", timeout):
-        deadline = time.time() + timeout
+        deadline = time.monotonic() + timeout
+
         while True:
-            time.sleep(1)
-            timeleft = deadline - time.time()
-            if timeleft < 0:
-                self.error(*regexps)
             self.read()
+
             if progress:
                 self.progress(progress)
+
             if self.match(*regexps, exit=False):
                 return
+
+            if re.search(r"\bpanic:", self.output):
+                print("FAIL: Kernel panic")
+                self.error(*regexps)
+
+            if self.proc.poll() is not None:
+                print("FAIL: QEMU exited unexpectedly")
+                self.error(*regexps)
+
+            if time.monotonic() >= deadline:
+                print(f"FAIL: Timeout after {timeout} seconds")
+                self.error(*regexps)
+
+            time.sleep(1)
 
 def crash_log():
     q = QEMU(True)

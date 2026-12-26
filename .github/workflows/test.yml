@@ -4,15 +4,31 @@ jobs:
   linux:
     runs-on: ubuntu-26.04
     timeout-minutes: 150
+
+    env:
+      PLATFORM: qemu
+      TEST_XV6_TIMEOUT: 7200
+
     steps:
       - uses: actions/checkout@v7
+
       - run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-linux-gnu qemu-system-riscv clang-format bc
+
       - run: make fmt && git diff --exit-code
-      - run: make PLATFORM=qemu kernel/kernel fs.img
+
+      - run: make kernel/kernel fs.img
+
       - run: python3 ./test-xv6.py usertests
-        env:
-          TEST_XV6_TIMEOUT: 7200
+
       - run: python3 ./test-xv6.py crash
+
+      - name: Print QEMU failure log
+        if: failure()
+        run: |
+          if [ -f test-xv6.out ]; then
+            tail -n 100 test-xv6.out
+          fi
+
   macos:
     runs-on: macos-latest
     steps:
