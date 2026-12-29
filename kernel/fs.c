@@ -25,6 +25,8 @@
 // there should be one superblock per disk device, but we run with
 // only one device
 struct superblock sb;
+static struct spinlock balloc_lock;
+static uint balloc_hint;
 
 // Read the super block.
 static void
@@ -44,6 +46,8 @@ fsinit(int dev)
   readsb(dev, &sb);
   if (sb.magic != FSMAGIC)
     panic("invalid file system");
+  initlock(&balloc_lock, "balloc");
+  balloc_hint = sb.size - sb.nblocks;
   initlog(dev, &sb);
   ireclaim(dev);
 }
@@ -67,23 +71,35 @@ bzero(int dev, int bno)
 static uint
 balloc(uint dev)
 {
-  int b, bi, m;
+  uint b, bi, m, start;
   struct buf *bp;
 
-  bp = 0;
-  for (b = 0; b < sb.size; b += BPB) {
-    bp = bread(dev, BBLOCK(b, sb));
-    for (bi = 0; bi < BPB && b + bi < sb.size; bi++) {
-      m = 1 << (bi % 8);
-      if ((bp->data[bi / 8] & m) == 0) { // Is block free?
-        bp->data[bi / 8] |= m;           // Mark block in use.
-        log_write(bp);
-        brelse(bp);
-        bzero(dev, b + bi);
-        return b + bi;
+  acquire(&balloc_lock);
+  start = balloc_hint;
+  release(&balloc_lock);
+
+  for (int pass = 0; pass < 2; pass++) {
+    uint limit = pass == 0 ? sb.size : start;
+    for (b = pass == 0 ? start : 0; b < limit;) {
+      uint base = (b / BPB) * BPB;
+      bp = bread(dev, BBLOCK(base, sb));
+      for (bi = b - base; bi < BPB && base + bi < limit; bi++) {
+        m = 1 << (bi % 8);
+        if ((bp->data[bi / 8] & m) == 0) { // Is block free?
+          uint allocated = base + bi;
+          bp->data[bi / 8] |= m; // Mark block in use.
+          log_write(bp);
+          brelse(bp);
+          acquire(&balloc_lock);
+          balloc_hint = (allocated + 1) % sb.size;
+          release(&balloc_lock);
+          bzero(dev, allocated);
+          return allocated;
+        }
       }
+      brelse(bp);
+      b = base + bi;
     }
-    brelse(bp);
   }
   printk("balloc: out of blocks\n");
   return 0;
@@ -454,6 +470,43 @@ bmap(struct inode *ip, uint bn)
     brelse(bp);
     return addr;
   }
+  bn -= NINDIRECT;
+  if (bn < NINDIRECT * NINDIRECT) {
+    if ((addr = ip->addrs[DDIRECT]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr == 0)
+        return 0;
+      ip->addrs[DDIRECT] = addr;
+    }
+    uint outer = bn / NINDIRECT;
+    uint inner = bn % NINDIRECT;
+    bp = bread(ip->dev, addr);
+    a = (uint *)bp->data;
+
+    if ((addr = a[outer]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr == 0) {
+        brelse(bp);
+        return 0;
+      }
+      a[outer] = addr;
+      log_write(bp);
+    }
+    brelse(bp);
+    bp = bread(ip->dev, addr);
+    a = (uint *)bp->data;
+    if ((addr = a[inner]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr == 0) {
+        brelse(bp);
+        return 0;
+      }
+      a[inner] = addr;
+      log_write(bp);
+    }
+    brelse(bp);
+    return addr;
+  }
 
   panic("bmap: out of range");
 }
@@ -465,7 +518,8 @@ itrunc(struct inode *ip)
 {
   int i, j;
   struct buf *bp;
-  uint *a;
+  struct buf *bp2;
+  uint *a, *a2;
 
   for (i = 0; i < NDIRECT; i++) {
     if (ip->addrs[i]) {
@@ -484,6 +538,27 @@ itrunc(struct inode *ip)
     brelse(bp);
     bfree(ip->dev, ip->addrs[NDIRECT]);
     ip->addrs[NDIRECT] = 0;
+  }
+
+  if (ip->addrs[DDIRECT]) {
+    bp = bread(ip->dev, ip->addrs[DDIRECT]);
+    a = (uint *)bp->data;
+    for (i = 0; i < NINDIRECT; i++) {
+      if (a[i]) {
+        bp2 = bread(ip->dev, a[i]);
+        a2 = (uint *)bp2->data;
+        for (j = 0; j < NINDIRECT; j++) {
+          if (a2[j]) {
+            bfree(ip->dev, a2[j]);
+          }
+        }
+        brelse(bp2);
+        bfree(ip->dev, a[i]);
+      }
+    }
+    brelse(bp);
+    bfree(ip->dev, ip->addrs[DDIRECT]);
+    ip->addrs[DDIRECT] = 0;
   }
 
   ip->size = 0;
