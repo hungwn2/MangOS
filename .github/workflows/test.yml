@@ -3,8 +3,7 @@ on: [push, pull_request]
 jobs:
   linux:
     runs-on: ubuntu-26.04
-    timeout-minutes: 150
-
+    timeout-minutes: 240
     env:
       PLATFORM: qemu
       TEST_XV6_TIMEOUT: 7200
@@ -19,10 +18,9 @@ jobs:
       - run: make kernel/kernel fs.img
 
       - name: Quick usertests
-        run: python3 ./test-xv6.py -q usertests
+        run: python3 ./test-xv6.py usertests
         env:
-          TEST_XV6_QUICK_TIMEOUT: 1200
-
+          TEST_XV6_TIMEOUT: 10800
       - name: Crash recovery tests
         run: python3 ./test-xv6.py crash
 
