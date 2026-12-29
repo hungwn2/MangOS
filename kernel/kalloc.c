@@ -13,6 +13,7 @@ void freerange(void *pa_start, void *pa_end);
 
 extern char end[]; // first address after kernel.
                    // defined by kernel.ld.
+int refcnt[PHYSTOP / PGSIZE];
 
 struct run {
   struct run *next;
@@ -23,11 +24,17 @@ struct {
   struct run *freelist;
 } kmem;
 
-struct {
-  struct spinlock lock;
-  int count[PHYSTOP / PGSIZE];
-} ref;
-
+void
+increase(uint64 pa)
+{
+  acquire(&kmem.lock);
+  int pageno = pa / PGSIZE;
+  if (pa > PHYSTOP || refcnt[pageno] < 1) {
+    panic("increase");
+  }
+  refcnt[pageno]++;
+  release(&kmem.lock);
+}
 void
 kinit()
 {
@@ -53,7 +60,7 @@ freerange(void *pa_start, void *pa_end)
   char *p;
   p = (char *)PGROUNDUP((uint64)pa_start);
   for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE) {
-    ref.count[(uint64)p / PGSIZE] = 1;
+    refcnt[(uint64)p / PGSIZE] = 1;
     kfree(p);
   }
 }
@@ -66,6 +73,7 @@ void
 kfree(void *pa)
 {
   struct run *r;
+  r = (struct run *)pa;
 
   if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
@@ -73,21 +81,19 @@ kfree(void *pa)
   acquire(&ref.lock);
 
   // Fill with junk to catch dangling refs.
-  int *count = &ref.count[(uint64)pa / PGSIZE];
 
-  if (*count < 1)
-    panic("kfree ref");
-
-  (*count)--;
-
-  if (*count > 0) {
-    release(&ref.lock);
+  acquire(&kmem.lock);
+  int pageno = (uint64)pa / PGSIZE;
+  if (refcnt[pageno] < 1) {
+    panic("kfree");
+  }
+  refcnt[pageno]--;
+  int tmp = refcnt[pageno];
+  release(&kmem.lock);
+  if (tmp > 0) {
     return;
   }
-  release(&ref.lock);
   memset(pa, 1, PGSIZE);
-
-  r = (struct run *)pa;
 
   acquire(&kmem.lock);
   r->next = kmem.freelist;
@@ -105,8 +111,15 @@ kalloc(void)
 
   acquire(&kmem.lock);
   r = kmem.freelist;
-  if (r)
+  if (r) {
+    int pageno = (uint64)r / PGSIZE;
+    if (refcnt[pageno] != 0) {
+      panic("refcnt");
+      return 0;
+    }
+    refcnt[pageno] = 1;
     kmem.freelist = r->next;
+  }
   release(&kmem.lock);
 
   if (r) {
