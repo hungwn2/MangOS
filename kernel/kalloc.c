@@ -39,7 +39,19 @@ void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
+  initlock(&ref.lock, "ref");
   freerange(end, (void *)PHYSTOP);
+}
+
+void
+increase(uint64 pa)
+{
+  if (pa % PGSIZE || pa < (uint64)end || pa >= PHYSTOP) {
+    panic("increase");
+  }
+  acquire(&ref.lock);
+  ref.count[pa / PGSIZE]++;
+  release(&ref.lock);
 }
 
 void
@@ -65,6 +77,8 @@ kfree(void *pa)
 
   if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
+
+  acquire(&ref.lock);
 
   // Fill with junk to catch dangling refs.
 
@@ -108,7 +122,11 @@ kalloc(void)
   }
   release(&kmem.lock);
 
-  if (r)
+  if (r) {
+    acquire(&ref.lock);
+    ref.count[(uint64)r / PGSIZE] = 1;
+    release(&ref.lock);
     memset((char *)r, 5, PGSIZE); // fill with junk
+  }
   return (void *)r;
 }

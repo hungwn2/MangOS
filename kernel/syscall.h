@@ -23,7 +23,11 @@
 #define SYS_sync     22
 #define SYS_sem_init 23
 #define SYS_sem_wait 24
+<<<<<<< HEAD
+#define SYS_sem_post 25
+=======
 #define SYS_sem_post 25
 #define SYS_mmcread  26
 #define SYS_mmcwrite 27
 #define SYS_COW      28
+>>>>>>> 3a4b24805c51a95399f8ff8731ea073c9ee1a3a7
