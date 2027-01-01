@@ -15,6 +15,9 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "fcntl.h"
+#define SEEK_SET 0
+#define SEEK_CUR 1
+#define SEEK_END 2
 
 // Fetch the nth word-sized system call argument as a file descriptor
 // and return both the descriptor and the corresponding struct file.
@@ -527,4 +530,41 @@ sys_pipe(void)
     return -1;
   }
   return 0;
+}
+
+uint64
+sys_lseek(void)
+{
+  struct file *f;
+  int offset, whence;
+  int newoff = -1;
+  if (argfd(0, 0, &f) < 0)
+    return -1;
+  argint(1, &offset);
+  argint(2, &whence);
+  if (f->type != FD_INODE) {
+    return -1;
+  }
+  ilock(f->ip);
+  switch (whence) {
+  case SEEK_SET: {
+    newoff = offset;
+  }
+  case SEEK_CUR: {
+    newoff = f->off + offset;
+  }
+  case SEEK_END: {
+    newoff = f->ip->size;
+  }
+  default:
+    iunlock(f->ip);
+    return -1;
+  }
+  if (newoff < 0 || newoff > f->ip->size) {
+    iunlock(f->ip);
+    return -1;
+  }
+  f->off = newoff;
+  iunlock(f->ip);
+  return newoff;
 }

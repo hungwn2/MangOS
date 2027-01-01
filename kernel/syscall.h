@@ -27,3 +27,4 @@
 #define SYS_mmcread  26
 #define SYS_mmcwrite 27
 #define SYS_COW      28
+#define SYS_lseek    29
