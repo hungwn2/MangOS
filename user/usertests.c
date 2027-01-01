@@ -583,6 +583,7 @@ void
 writebig(char *s)
 {
   int i, fd, n;
+  int blocks_per_write = (MAXOPBLOCKS - 4) / 2;
 
   fd = open("big", O_CREATE | O_RDWR);
   if (fd < 0) {
@@ -590,12 +591,20 @@ writebig(char *s)
     exit(1);
   }
 
-  for (i = 0; i < MAXFILE; i++) {
-    ((int *)buf)[0] = i;
-    if (write(fd, buf, BSIZE) != BSIZE) {
+  for (i = 0; i < MAXFILE;) {
+    int blocks = MAXFILE - i;
+    if (blocks > blocks_per_write)
+      blocks = blocks_per_write;
+    for (int j = 0; j < blocks; j++)
+      ((int *)(buf + j * BSIZE))[0] = i + j;
+    int bytes = blocks * BSIZE;
+    if (write(fd, buf, bytes) != bytes) {
       printf("%s: error: write big file failed i=%d\n", s, i);
       exit(1);
     }
+    if (i / 4096 != (i + blocks) / 4096 || i + blocks == MAXFILE)
+      printf("test %s: wrote %d of %d blocks\n", s, i + blocks, (int)MAXFILE);
+    i += blocks;
   }
 
   close(fd);
@@ -607,23 +616,31 @@ writebig(char *s)
   }
 
   n = 0;
-  for (;;) {
-    i = read(fd, buf, BSIZE);
-    if (i == 0) {
-      if (n != MAXFILE) {
-        printf("%s: read only %d blocks from big", s, n);
+  while (n < MAXFILE) {
+    int blocks = MAXFILE - n;
+    if (blocks > blocks_per_write)
+      blocks = blocks_per_write;
+    int bytes = blocks * BSIZE;
+    i = read(fd, buf, bytes);
+    if (i != bytes) {
+      printf("%s: read failed at block %d: %d bytes\n", s, n, i);
+      exit(1);
+    }
+    for (int j = 0; j < blocks; j++) {
+      int block = n + j;
+      int value = ((int *)(buf + j * BSIZE))[0];
+      if (value != block) {
+        printf("%s: read content of block %d is %d\n", s, block, value);
         exit(1);
       }
-      break;
-    } else if (i != BSIZE) {
-      printf("%s: read failed %d\n", s, i);
-      exit(1);
     }
-    if (((int *)buf)[0] != n) {
-      printf("%s: read content of block %d is %d\n", s, n, ((int *)buf)[0]);
-      exit(1);
-    }
-    n++;
+    if (n / 4096 != (n + blocks) / 4096 || n + blocks == MAXFILE)
+      printf("test %s: read %d of %d blocks\n", s, n + blocks, (int)MAXFILE);
+    n += blocks;
+  }
+  if (read(fd, buf, BSIZE) != 0) {
+    printf("%s: expected end of file\n", s);
+    exit(1);
   }
   close(fd);
   if (unlink("big") < 0) {
@@ -3187,6 +3204,7 @@ diskfull(char *s)
 {
   int fi;
   int done = 0;
+  int blocks_per_write = (MAXOPBLOCKS - 4) / 2;
 
   unlink("diskfulldir");
 
@@ -3205,13 +3223,19 @@ diskfull(char *s)
       done = 1;
       break;
     }
-    for (int i = 0; i < MAXFILE; i++) {
-      char buf[BSIZE];
-      if (write(fd, buf, BSIZE) != BSIZE) {
+    for (int i = 0; i < MAXFILE;) {
+      int blocks = MAXFILE - i;
+      if (blocks > blocks_per_write)
+        blocks = blocks_per_write;
+      int bytes = blocks * BSIZE;
+      if (write(fd, buf, bytes) != bytes) {
         done = 1;
         close(fd);
         break;
       }
+      if (i / 4096 != (i + blocks) / 4096)
+        printf("test %s: file %s wrote %d blocks\n", s, name, i + blocks);
+      i += blocks;
     }
     close(fd);
   }
