@@ -37,7 +37,7 @@ Checklist of things I am looking to add:
 * [ ] HDMI Framebuffer (using D1 DMA)
 * [ ] UNIX-style signals + handlers
 * [ ] Add USB DFU support
-* [ ] lseek syscall
+* [x] lseek syscall
 * [ ] floating point registers
 * [ ] symbolic links in filesystem
 * [ ] Flash/update xv6 over DFU
